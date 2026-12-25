@@ -1,0 +1,22 @@
+<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+  <title>陈屿</title>
+  <rect width="120" height="120" fill="#baede4"/>
+  <circle cx="86" cy="40" r="60" fill="#e5f9ef" opacity=".7"/>
+  <path fill="#101d31" d="M6 120Q10 94 42 87l7-8 30 1 5 7q19 5 29 33"/>
+  <path fill="#28334b" d="M10 120q6-25 35-31 6 10 29 12-21 3-30-3l-16 22M93 100q15 9 16 20H95Z"/>
+  <path fill="#ed9e75" d="M44 64v24q16 13 34 4l-3-22"/>
+  <path fill="#bf644e" d="M44 64c8 13 19 18 32 22l1-13"/>
+  <path fill="#ffc89f" d="M33 41C38 8 90 9 90 39l2 21c-1 13-8 22-16 22-21-1-35-12-40-26Z"/>
+  <path fill="#e49670" d="M39 38l9 31 10 6-7-16-2-21zm37 13 6 11-6 2Z"/>
+  <path d="M33 62C22 52 16 35 24 28c-6-12 8-15 16-14C47 3 62 5 69 9 85 3 99 20 93 28l4 1q0 7-8 10l-4-8c-9 6-13 5-21 5l3-5q-7 8-19 10l-1 10-6 5-3 10Z" fill="#192336"/>
+  <path d="M29 26Q33 14 50 17 56 8 71 11L59 14 52 24l-3-4-12 11-1-6Z" fill="#3d4f61"/>
+  <path fill="#f6b189" d="M41 55c-4-10-14-6-11 2 3 9 8 9 13 9"/>
+  <path d="M50 46q9-5 17-1m12-1q7-3 12-1" fill="none" stroke="#543035" stroke-width="2.8" stroke-linecap="round"/>
+  <g fill="#d7f3ff" fill-opacity=".2" stroke="#151f33" stroke-width="3.1">
+    <rect x="47" y="48" width="22" height="14" rx="5"/><rect x="77" y="46" width="18" height="14" rx="5"/>
+    <path d="m40 51 7 2m22-1q4-4 8 0" fill="none"/>
+  </g>
+  <g fill="#251d27"><ellipse cx="60" cy="54" rx="2.6" ry="3.1"/><ellipse cx="85" cy="52" rx="2.4" ry="3"/></g>
+  <path d="M68 69q7 4 13-1" stroke="#984436" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <path d="M47 96q10 5 24 6m12-17 5 10" stroke="#647d8d" stroke-width="1.3" fill="none"/>
+</svg>

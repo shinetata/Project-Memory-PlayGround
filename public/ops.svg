@@ -1,0 +1,24 @@
+<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+  <title>苏晴</title>
+  <rect width="120" height="120" fill="#dedaff"/>
+  <circle cx="27" cy="30" r="60" fill="#f2efff"/>
+  <path fill="#281d30" d="M76 34q24 1 26 22c1 14-3 36 12 41-18 8-34-1-42-20z"/>
+  <path fill="#543348" d="M91 46q14 14 2 34 4-20-2-34m2 35q1 10 13 15L96 86"/>
+  <path fill="#594b8f" d="M9 120q5-26 38-34l20-2 10 4q33 6 36 32z"/>
+  <path fill="#ecab89" d="M46 68v19l11 20 23-18-9-8-2-20Z"/>
+  <path fill="#ba6b61" d="M46 68v19q18-4 23-19Z"/>
+  <path fill="#2b2034" d="M29 51Q13 25 35 16C47 4 76 6 84 20Q99 31 88 56L73 71Z"/>
+  <path fill="#ffcfb2" d="M33 27c10 0 25-4 34-1l13 25-6 11C66 75 50 81 44 79c-9-4-13-15-13-23l-3-2 2-9Z"/>
+  <path d="M61 33q0 11 10 20l3 6 5-5-4-14zM42 50l-5 9 6 1Z" fill="#f49d7a"/>
+  <path d="M36 22q20 15 37 19l3 14 8-8-8-25ZM42 23Q24 26 28 53q-12-22 5-30Z" fill="#362438"/>
+  <path d="M39 21Q56 10 72 20 55 17 51 24ZM81 24q-9 5-19 4l13 6 8-4" fill="#684052"/>
+  <path d="M30 43q4-3 10 1m9 0q8-4 13 1" stroke="#642f39" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+  <path d="M30 49q4-2 10 0l-2 1q1 5-3 4-2-1-1-4Zm19 1q6-4 14-2l-6 2q1 6-3 5-3-2-2-5Z" fill="#25182a"/>
+  <path d="M74 50c6-9 12-3 11 2q-1 9-11 10" fill="#f8b190"/>
+  <path d="M39 63q9 3 17 0-10 15-17 0" fill="#b63355"/>
+  <path d="M41 64q7 2 13 0l-4 3h-7Z" fill="#fff"/>
+  <ellipse cx="61" cy="58" rx="6" ry="3" fill="#f49188" opacity=".54"/>
+  <circle cx="78" cy="63" r="5" stroke="#ffe9aa" stroke-width="2" fill="none"/>
+  <path d="M43 83 58 101 73 81 83 89 64 120H42L33 89Z" fill="#fff"/>
+  <path d="M36 87 39 94 55 120h-8L23 98l7-2-2-5zm41-3 9 4 3 4-5 3 10 4-19 21H55Z" fill="#8976df"/>
+</svg>

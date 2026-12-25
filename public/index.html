@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f8fbff" />
+    <title>Project Memory Playground · MemOS</title>
+    <link rel="icon" href="/memos.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-inner">
+        <div class="brand">
+          <!-- Wordmarks outlined from Orbitron by The Orbitron Project Authors, SIL OFL 1.1. -->
+          <img src="/memos.svg" alt="" /><svg
+            role="img"
+            aria-label="MemOS"
+            class="mark-memos"
+            viewBox="0 0 4111 850"
+            fill="currentColor"
+          >
+            <path
+              d="M56 800V80H193.6L462.7 400.7L731.3 80H869.5V800H747.7V250.8L462.7 590.2L177.2 251.3V800ZM1078 800Q1041.6 800 1011.2 781.6Q980.8 763.2 962.4 732.8Q944 702.4 944 666V354Q944 317.6 962.4 287.2Q980.8 256.8 1011.2 238.4Q1041.6 220 1078 220H1398.9Q1436.4 220 1466.7 238.3Q1497 256.7 1515.2 287.2Q1533.4 317.8 1533.4 354V570.6H1064.6V661.6Q1064.6 668.9 1069.8 674.2Q1075.1 679.4 1082.4 679.4H1533.4V800H1078ZM1064.6 460.3H1412.3V358.4Q1412.3 351.1 1407.1 345.8Q1401.8 340.6 1394.5 340.6H1082.4Q1075.1 340.6 1069.8 345.8Q1064.6 351.1 1064.6 358.4ZM1604 800V220H2333.1Q2370.6 220 2400.9 238.4Q2431.3 256.8 2449.2 287.2Q2467.1 317.6 2467.1 354V800H2347.5V358.4Q2347.5 351.1 2342 345.8Q2336.6 340.6 2329.3 340.6H2114.9Q2107.6 340.6 2102.3 345.8Q2097.1 351.1 2097.1 358.4V800H1975.5V358.4Q1975.5 351.1 1970.2 345.8Q1965 340.6 1957.7 340.6H1742.8Q1735.5 340.6 1730.3 345.8Q1725 351.1 1725 358.4V800ZM2682.2 800Q2645.1 800 2614.2 781.8Q2583.3 763.7 2565.2 732.8Q2547 701.9 2547 664.8V215.2Q2547 178.1 2565.2 147.2Q2583.3 116.3 2614.2 98.2Q2645.1 80 2682.2 80H3131.8Q3168.7 80 3199.4 98.2Q3230.1 116.3 3248.6 147.2Q3267 178.1 3267 215.2V664.8Q3267 701.9 3248.6 732.8Q3230.1 763.7 3199.4 781.8Q3168.7 800 3131.8 800ZM2686 678.3H3126.9Q3134.2 678.3 3139.5 673Q3144.7 667.8 3144.7 660.4V219.6Q3144.7 212.2 3139.5 207Q3134.2 201.7 3126.9 201.7H2686Q2678.7 201.7 2673.5 207Q2668.2 212.2 2668.2 219.6V660.4Q2668.2 667.8 2673.5 673Q2678.7 678.3 2686 678.3ZM3473.8 800Q3436.8 800 3405.9 781.8Q3375 763.7 3356.8 732.8Q3338.6 701.9 3338.6 664.8V615.6H3459.8V660.4Q3459.8 667.8 3465.1 673Q3470.3 678.3 3477.6 678.3H3918.5Q3925.8 678.3 3931.1 673Q3936.3 667.8 3936.3 660.4V518.5Q3936.3 511.1 3931.1 506.1Q3925.8 501.1 3918.5 501.1H3473.8Q3436.8 501.1 3405.9 482.7Q3375 464.3 3356.8 433.8Q3338.6 403.2 3338.6 365.9V215.2Q3338.6 178.1 3356.8 147.2Q3375 116.3 3405.9 98.2Q3436.8 80 3473.8 80H3923.4Q3960.3 80 3991 98.2Q4021.7 116.3 4040.2 147.2Q4058.6 178.1 4058.6 215.2V264.4H3936.3V219.6Q3936.3 212.2 3931.1 207Q3925.8 201.7 3918.5 201.7H3477.6Q3470.3 201.7 3465.1 207Q3459.8 212.2 3459.8 219.6V361.5Q3459.8 368.9 3465.1 373.9Q3470.3 378.9 3477.6 378.9H3923.4Q3960.3 378.9 3991 397.3Q4021.7 415.7 4040.2 446.2Q4058.6 476.8 4058.6 514.1V664.8Q4058.6 701.9 4040.2 732.8Q4021.7 763.7 3991 781.8Q3960.3 800 3923.4 800Z"
+            /></svg
+          ><i></i> <span class="brand-product">Project Memory</span
+          ><span class="tag corners"
+            ><svg
+              role="img"
+              aria-label="Playground"
+              class="mark-playground"
+              viewBox="0 0 6341 1030"
+              fill="currentColor"
+            >
+              <path
+                d="M56 800V81H648.1Q683.1 81 712.3 98.5Q741.5 115.9 758.8 144.8Q776 173.7 776 208.7V412.8Q776 447.7 758.8 476.7Q741.5 505.6 712.3 523Q683.1 540.5 648.1 540.5L157.2 540.8V800ZM185.6 438.2H645.9Q657.5 438.2 665.9 430.2Q674.2 422.3 674.2 410.6V210.6Q674.2 199 665.9 190.6Q657.5 182.2 645.9 182.2H185.6Q174 182.2 165.6 190.6Q157.2 199 157.2 210.6V410.6Q157.2 422.3 165.6 430.2Q174 438.2 185.6 438.2ZM960.6 800Q925.8 800 896.9 782.5Q867.9 765.1 850.5 736.1Q833 707.2 833 672.4V29.7H934.7V670.2Q934.7 681.9 943.1 690.2Q951.4 698.6 963 698.6H1066.2V800H960.6ZM1262.6 800Q1227.7 800 1198.7 782.5Q1169.6 765.1 1152.3 736.1Q1135 707.2 1135 672.4V459.1H1623V349.8Q1623 338.1 1614.7 329.8Q1606.3 321.4 1594.7 321.4H1135V220H1596.9Q1632.6 220 1661.6 237.4Q1690.5 254.8 1707.8 283.9Q1725.2 312.9 1725.2 347.6V800ZM1264.8 698.6H1623V555.4H1236.4V670.2Q1236.4 681.9 1244.8 690.2Q1253.1 698.6 1264.8 698.6ZM1911.9 1024V921.6H2269Q2280.6 921.6 2288.9 913.2Q2297.3 904.8 2297.3 893.2V800H1936.8Q1902 800 1872.9 782.6Q1843.9 765.2 1826.4 736.1Q1809 707.1 1809 672.4V222H1910.4V670.2Q1910.4 681.9 1918.8 690.2Q1927.1 698.6 1938.8 698.6H2269Q2280.6 698.6 2288.9 690.2Q2297.3 681.9 2297.3 670.2V222H2398.7V895.7Q2398.7 931.4 2381.8 960.4Q2364.9 989.3 2335.9 1006.6Q2306.8 1024 2271.2 1024ZM2585.9 1029V926.6H2943Q2954.6 926.6 2962.9 918.2Q2971.3 909.9 2971.3 898.2V800H2610.8Q2576 800 2546.9 782.6Q2517.9 765.2 2500.4 736.1Q2483 707.1 2483 672.4V347.6Q2483 312.8 2500.5 283.9Q2517.9 254.9 2547 237.5Q2576 220 2610.8 220H2945.2Q2980.9 220 3009.9 237.5Q3038.8 254.9 3055.8 283.9Q3072.7 312.8 3072.7 347.6V900.7Q3072.7 936.5 3055.8 965.4Q3038.9 994.3 3009.9 1011.6Q2980.8 1029 2945.2 1029ZM2612.8 698.6H2943Q2954.6 698.6 2962.9 690.2Q2971.3 681.9 2971.3 670.2V349.8Q2971.3 338.1 2962.9 329.8Q2954.6 321.4 2943 321.4H2612.8Q2601.1 321.4 2592.8 329.8Q2584.4 338.1 2584.4 349.8V670.2Q2584.4 681.9 2592.8 690.2Q2601.1 698.6 2612.8 698.6ZM3167 800V347.6Q3167 312.8 3184.5 283.9Q3201.9 254.9 3231 237.5Q3260 220 3294.8 220H3619.2V321.4H3296.8Q3285.1 321.4 3276.8 329.8Q3268.4 338.1 3268.4 349.8V800ZM3799.6 800Q3764.8 800 3735.9 782.5Q3706.9 765.1 3689.5 736.1Q3672 707.2 3672 672.4V347.6Q3672 312.8 3689.5 283.9Q3706.9 254.9 3735.9 237.5Q3764.8 220 3799.6 220H4133.9Q4169.6 220 4198.6 237.4Q4227.5 254.8 4244.8 283.9Q4262.2 312.9 4262.2 347.6V672.4Q4262.2 707.2 4244.9 736.1Q4227.5 765.1 4198.6 782.5Q4169.7 800 4133.9 800H3799.6ZM3801.8 698.6H4131.7Q4143.3 698.6 4151.7 690.2Q4160 681.9 4160 670.2V349.8Q4160 338.1 4151.7 329.8Q4143.3 321.4 4131.7 321.4H3801.8Q3790.1 321.4 3781.8 329.8Q3773.4 338.1 3773.4 349.8V670.2Q3773.4 681.9 3781.8 690.2Q3790.1 698.6 3801.8 698.6ZM4483.6 800Q4448.7 800 4419.7 782.5Q4390.6 765.1 4373.3 736.1Q4356 707.2 4356 672.4V220H4457.4V670.2Q4457.4 681.9 4465.8 690.2Q4474.1 698.6 4485.8 698.6H4815.7Q4827.3 698.6 4836 690.2Q4844.8 681.9 4844.8 670.2V220H4946.2V672.4Q4946.2 707.2 4928.9 736.1Q4911.5 765.1 4882.6 782.5Q4853.7 800 4817.9 800H4483.6ZM5042 800V220H5504.6Q5539.5 220 5568.5 237.5Q5597.5 254.9 5614.9 283.9Q5632.2 312.8 5632.2 347.6V800H5530.8V349.8Q5530.8 338.1 5522.4 329.8Q5514 321.4 5502.4 321.4H5172.5Q5160.9 321.4 5152.1 329.8Q5143.4 338.1 5143.4 349.8V800ZM5825.3 800Q5789.5 800 5760.6 782.6Q5731.7 765.2 5714.4 736.1Q5697 707.1 5697 672.4V347.6Q5697 312.8 5714.3 283.9Q5731.6 254.9 5760.6 237.5Q5789.5 220 5825.3 220H6186V30H6287.5V800H5825.3ZM5827.8 698.6H6157.7Q6169.3 698.6 6177.7 690.2Q6186 681.9 6186 670.2V349.8Q6186 338.1 6177.7 329.8Q6169.3 321.4 6157.7 321.4H5827.8Q5816.1 321.4 5807.8 329.8Q5799.4 338.1 5799.4 349.8V670.2Q5799.4 681.9 5807.8 690.2Q5816.1 698.6 5827.8 698.6Z"
+              /></svg
+          ></span>
+        </div>
+        <nav>
+          <button class="guide-btn" id="help" title="体验指南" aria-label="体验指南">
+            <i data-icon="book"></i><span>体验指南</span>
+          </button>
+          <span class="divider"></span>
+          <button id="connection" class="key-button" disabled>
+            <i data-icon="arrowUpRight"></i>配置 API
+          </button>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="project">
+        <svg class="orbit-icon" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="orbit-face" x1="0" y1="0" x2=".66" y2="1">
+              <stop stop-color="#a6ecf4" />
+              <stop offset=".42" stop-color="#72a9fb" />
+              <stop offset="1" stop-color="#255de5" />
+            </linearGradient>
+          </defs>
+          <circle cx="18" cy="18" r="11.6" fill="url(#orbit-face)" />
+          <g transform="rotate(-33 18 18)" stroke-width="1.75">
+            <path d="M6 14C-7 16 3 23 18 23S43 16 30 14" stroke="white" stroke-width="3.7" />
+            <path d="M7 13.4C-6 16 3 23 18 23S42 16 29 13.4" stroke="#2966e3" stroke-linecap="round" />
+          </g>
+          <path fill="#5793f7" d="M8 2l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" />
+        </svg>
+        <h1 id="project-title">Orbit 团队内测</h1>
+        <button id="mode" class="mode">
+          <span class="status-dot"></span><span id="mode-label">本地示例</span>
+        </button>
+        <button id="reset" class="small-action" title="重新体验" aria-label="重新体验">
+          <i data-icon="reset"></i><span>重新体验</span>
+        </button>
+      </div>
+      <div class="switcher" aria-label="切换视图">
+        <button id="to-chat" aria-pressed="true"><i data-icon="chat"></i>会话</button>
+        <button id="to-memory" aria-pressed="false">
+          <i data-icon="brain"></i>项目记忆 <span id="mobile-count"></span>
+        </button>
+      </div>
+      <div class="workspace">
+        <section class="chat panel" aria-label="成员会话">
+          <div class="members" id="members" role="group" aria-label="切换成员视角"></div>
+          <div id="transcript" role="log" aria-live="polite" tabindex="0"></div>
+          <div class="compose-area">
+            <div id="suggestions" aria-label="快捷输入"></div>
+            <form id="composer" autocomplete="off">
+              <textarea
+                rows="1"
+                id="draft"
+                aria-label="输入消息"
+                placeholder="以林夏的身份向 WorkBuddy 提问…"
+                maxlength="4000"
+                required
+              ></textarea>
+              <div class="compose-foot">
+                <div id="composer-state"></div>
+                <span id="counter"></span>
+                <button type="submit" id="send" title="发送 (Enter)" aria-label="发送" disabled>
+                  <i data-icon="up" data-size="21"></i>
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+        <section class="memory panel" id="memory" aria-label="项目记忆">
+          <div class="graph-top">
+            <h2><i data-icon="layers" data-size="21"></i>项目记忆</h2>
+            <button id="space-info" title="查看 Space" class="space-info">
+              <i data-icon="database" data-size="14"></i><span id="space-label">共享 Space</span>
+            </button>
+            <button id="expand" aria-label="放大记忆图" class="icon-button" title="放大记忆图">
+              <i data-icon="expand"></i>
+            </button>
+          </div>
+          <div id="graph" aria-label="三位成员共享一份项目记忆。点击头像按成员筛选。">
+            <canvas aria-hidden="true"></canvas>
+            <button id="core" title="查看共享空间" aria-label="查看共享空间"></button>
+          </div>
+          <button id="flow" hidden></button>
+          <div id="feed">
+            <div id="feed-head">
+              <h3>记忆动态 <span id="count"></span></h3>
+              <div class="filters">
+                <button id="filter" aria-label="筛选记忆" aria-expanded="false">
+                  <i data-icon="filter" data-size="16"></i>全部类型
+                </button>
+                <div class="drop" id="options" hidden></div>
+              </div>
+              <button id="refresh" title="刷新记忆" aria-label="刷新记忆" class="icon-button" hidden>
+                <i data-icon="refresh" data-size="16"></i>
+              </button>
+            </div>
+            <div id="feed-status" role="status"></div>
+            <div id="stream" tabindex="0"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>
