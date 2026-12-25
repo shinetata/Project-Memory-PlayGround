@@ -13,8 +13,22 @@ const groups = {
 }
 const list = (a) => (Array.isArray(a) ? a : [])
 const clean = (s) => (typeof s === 'string' ? s.trim() : '')
-const textOf = (v) =>
-  clean(v.content) || clean(v.topic_description) || clean(v.topic_summary) || clean(v.topic_name)
+// A search hit's content is a topic abstract. Its current facts live in
+// topic_description. Entries, in contrast, carry their own facts in content.
+function recordText(row, kind) {
+  if (kind !== 'topic')
+    return {
+      text:
+        clean(row.content) ||
+        clean(row.topic_description) ||
+        clean(row.topic_summary) ||
+        clean(row.topic_name),
+    }
+  const description = clean(row.topic_description)
+  const summary = clean(row.content) || clean(row.topic_summary)
+  const text = description || summary || clean(row.topic_name)
+  return summary && summary !== text ? { text, summary } : { text }
+}
 const labels = {
   'create/space': '创建 Space',
   'delete/memory': '清空空间记忆',
@@ -86,7 +100,9 @@ function author(row, session) {
 
 // Preserve the actual retrieved records for each turn, even after a decision is revised.
 function record(row, kind, session, topic) {
-  if (!inSpace(row, session, !!topic) || !textOf(row)) return null
+  if (!inSpace(row, session, !!topic)) return null
+  const content = recordText(row, kind)
+  if (!content.text) return null
   const sources = [...list(row.sources), ...(row.conversation_id ? [row] : [])]
     .filter((s) => s && (!s.space_id || s.space_id === session.space.id))
     .map((s) => ({
@@ -97,10 +113,10 @@ function record(row, kind, session, topic) {
     }))
   const at = row.time || row.update_time || row.create_time || row.chat_time
   return {
-    id: row.id || row.message_id || kind + '-' + (topic?.id || '') + '-' + textOf(row),
+    id: row.id || row.message_id || kind + '-' + (topic?.id || '') + '-' + content.text,
     kind,
     topic: row.topic_name || topic?.topic_name || row.topics?.[0]?.topic_name || '',
-    text: textOf(row),
+    ...content,
     at: Date.parse(at) || 0,
     member: sources.find((s) => s.member)?.member ?? author(row, session),
     sources,
@@ -246,11 +262,12 @@ export async function refresh(session) {
 
 function modelMessages(member, history, refs, query) {
   const { name, tool } = team[member]
-  const memory = refs.map(({ member: source, kind, topic, text, at, conflicts }) => ({
+  const memory = refs.map(({ member: source, kind, topic, text, summary, at, conflicts }) => ({
     source: source ? team[source].name + ' · ' + team[source].tool : undefined,
     kind,
     topic,
-    text: text.slice(0, 900),
+    text: text.slice(0, kind === 'topic' ? 4000 : 900),
+    summary: summary?.slice(0, 900),
     time: at ? new Date(at).toISOString() : undefined,
     conflicts: conflicts.length ? conflicts.slice(0, 3).map((s) => s.slice(0, 200)) : undefined,
   }))

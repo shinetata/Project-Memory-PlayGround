@@ -382,6 +382,7 @@ h1 {
     0 20px 64px #25467d05;
 }
 .members {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 0 12px;
@@ -473,6 +474,16 @@ h1 {
 .member small .tool-logo {
   width: 15px;
   height: 15px;
+}
+@container (max-width: 520px) {
+  .member .job {
+    display: none;
+  }
+}
+.modal-body .topic-body {
+  margin: 10px 0 16px;
+  font-size: 14px;
+  line-height: 1.7;
 }
 #transcript {
   position: relative;

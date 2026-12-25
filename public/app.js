@@ -556,6 +556,7 @@ function memoryTitle(r) {
   return kinds[r.kind]
 }
 function memoryText(r) {
+  if (r.kind === 'topic') return r.text.replace(/\*\*/g, '').replace(/^当前做法\s*\n/, '')
   return r.text.replace(/^\[\d{4}-\d\d-\d\dT[^|\]]+\|\s*[\da-f-]{36}\s*\|\s*active\]\s*/i, '')
 }
 function rowHTML(r, idx) {
@@ -743,7 +744,9 @@ function openRecord(record, back) {
         '</button>'
       : '') + (r.status ? '提交详情' : '记忆详情'),
     `<div class="meta ${r.member || ''}">${rowIcon(r)}${html(memoryTitle(r))} ${html(r.status)} <time>${stamp(r.at)}</time></div>
-     ${r.topic ? '<small>' + html(r.topic) + '</small>' : ''}<p class="lead">${html(memoryText(r))}</p>
+     ${r.topic ? '<small>' + html(r.topic) + '</small>' : ''}
+     ${r.kind === 'topic' ? '<div class="text topic-body">' + multiLine(r.text) + '</div>' : '<p class="lead">' + html(memoryText(r)) + '</p>'}
+     ${r.summary ? '<h4>主题摘要</h4><p>' + html(r.summary) + '</p>' : ''}
      ${r.conflicts?.length ? '<h4>待确认的不同结论</h4><p>' + r.conflicts.map(html).join('<br>') + '</p>' : ''}
      ${source ? '<h4>来源会话</h4>' + source : '<small>未返回来源会话。</small>'}
      ${history ? '<h4>历史版本</h4>' + history : ''}`,
