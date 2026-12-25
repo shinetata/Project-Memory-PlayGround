@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { once } from 'node:events'
+import { blank, startExample, sampleTurn } from '../public/sample.js'
 import {
-  sampleTurn,
-  blank,
-  facts,
-  shortcuts,
-  steps,
-  operatorPrompt,
-  memoryCards,
-  orbitEvidence,
-  feedContent,
-} from '../public/sample.js'
+  fields,
+  choices,
+  meetingHistory,
+  meetingDecision,
+  validMeeting,
+  questions,
+  handoff,
+} from '../public/review.js'
 import {
   connect,
   talk,
@@ -25,58 +24,49 @@ import { createApp } from '../server.mjs'
 import { team } from '../public/team.js'
 import { createModel, ModelError, ModelConfigError, publicAddress } from '../model.mjs'
 
-test('two independent inputs yield a third result, no hard-coded team count', () => {
-  const state = blank()
-  for (const member of ['product', 'dev', 'ops'])
-    sampleTurn(state, member, shortcuts(member, state.records, false)[0][2])
-  assert.deepEqual(
-    Object.values(state.threads).map((t) => t.length),
-    [2, 2, 2],
-  )
-  const reply = state.threads.ops[1]
-  assert.match(reply.text, /18 支团队/)
-  assert.deepEqual(
-    reply.refs.map((r) => r.member),
-    ['dev', 'product'],
-  )
-  assert.ok(!state.threads.product[0].text.includes('90'))
-  assert.ok(!state.threads.ops[0].text.includes('90'))
-  sampleTurn(state, 'product', '改成每队四人。')
-  const updated = sampleTurn(state, 'ops', '帮我写一份公告')
-  assert.match(updated.text, /22 支团队/)
-  assert.match(reply.text, /18 支团队/)
-  assert.equal(reply.refs[1].value, 5)
-  assert.match(updated.refs[0].history[0].text, /5 人/)
-  assert.equal(state.records.filter((r) => r.slot === 'team').length, 1)
-  assert.equal(state.records.find((r) => r.slot === 'announcement').member, 'ops')
+const steps = [
+  { member: 'product', text: meetingDecision(choices) },
+  ...questions.map(([member, text]) => ({ member, text })),
+]
+test('all weekly combinations are valid and only affect the final turn', () => {
+  const original = meetingHistory(choices)
+  assert.equal(original.length, 8)
+  let count = 0
+  for (const [time] of fields[0].options)
+    for (const [place] of fields[1].options)
+      for (const [prep] of fields[2].options) {
+        const selection = { time, place, prep }
+        assert.equal(validMeeting(selection), true)
+        const next = meetingHistory(selection)
+        assert.deepEqual(next.slice(0, 7), original.slice(0, 7))
+        for (const value of Object.values(selection)) assert.ok(next.at(-1).ask.includes(value))
+        count++
+      }
+  assert.equal(count, 27)
+  for (const bad of [null, {}, { ...choices, time: 'override' }, { ...choices, prep: 7 }])
+    assert.equal(validMeeting(bad), false)
 })
-
-test('demo handles customary expressions, leftover seats, missing info and date', () => {
-  assert.deepEqual(facts('每队从3人改为5人'), { team: 5 })
-  assert.deepEqual(facts('上限为一百二十个名额，每队 4 人'), { team: 4, capacity: 120 })
-  assert.deepEqual(facts('三人一队，十八个名额'), { team: 3, capacity: 18 })
-  const state = blank()
-  assert.match(sampleTurn(state, 'ops', '请写招募公告').text, /缺少/)
-  sampleTurn(state, 'product', '三人一队')
-  sampleTurn(state, 'dev', '我们有 61 个账号')
-  sampleTurn(state, 'product', '报名时间定为下周五。')
-  assert.match(sampleTurn(state, 'ops', '请写招募公告').text, /下周五/)
-  assert.match(sampleTurn(state, 'ops', '有多少队？').text, /还剩 1 个名额/)
-  const example = blank()
-  assert.equal(example.records.length, 0)
-  assert.deepEqual(
-    Object.values(example.threads).map((chat) => chat.length),
-    [0, 0, 0],
-  )
-  sampleTurn(example, 'product', steps[0].text.replace('5 人', '6 人'))
-  assert.equal(example.threads.dev.length, 0)
-  sampleTurn(example, 'dev', steps[1].text.replace('90 个', '120 个'))
-  assert.equal(example.threads.ops.length, 0)
-  assert.doesNotMatch(operatorPrompt(example), /\d/)
-  const reply = sampleTurn(example, 'ops', operatorPrompt(example))
-  assert.match(reply.text, /20 支团队/)
-  assert.match(reply.text, /由队长在「团队报名」页提交完整名单/)
-  assert.equal(reply.refs.length, 2)
+test('offline weekly preview starts with two blank chats, uses the selected rules and preserves sources', () => {
+  const selected = {
+    time: fields[0].options[1][0],
+    place: fields[1].options[0][0],
+    prep: fields[2].options[1][0],
+  }
+  const s = startExample(selected)
+  assert.equal(s.threads.product.length, 16)
+  assert.equal(s.threads.dev.length, 0)
+  assert.equal(s.threads.ops.length, 0)
+  assert.equal(s.records[0].sources[0].message, s.threads.product[14].id)
+  for (const [id, query] of questions) {
+    assert.equal(handoff[id].prompt, query)
+    const reply = sampleTurn(s, id, query)
+    assert.match(reply.text, /每周三下午两点/)
+    assert.match(reply.text, /301 会议室/)
+    assert.match(reply.text, /三分钟的口头汇报/)
+    assert.doesNotMatch(reply.text, /周一|502|交一页周报/)
+    assert.ok(reply.refs.length > 0)
+  }
+  assert.throws(() => sampleTurn({ ...s, space: { id: 'real' } }, 'ops', '写周会通知'))
 })
 
 test('project retrieval stays within the active Space and projects evidence, conflicts and history', async () => {
@@ -168,12 +158,12 @@ test('only project endpoints are used, model gets its own thread plus verified p
   await talk(s, 'product', '继续')
   assert.equal(calls.filter((x) => x.path === 'create/space').length, 1)
   const [product, dev, followUp] = generations
-  assert.match(product[0].content, /产品成员林夏.*WorkBuddy/)
+  assert.match(product[0].content, /组织者.*WorkBuddy/)
   assert.deepEqual(
     dev.map((m) => m.role),
     ['system', 'user'],
   )
-  assert.match(dev[0].content, /开发成员陈屿.*Claude Code/)
+  assert.match(dev[0].content, /新同事.*Claude/)
   assert.doesNotMatch(JSON.stringify(dev), /用户的第一句话|其他项目|回复编号1/)
   assert.match(dev[0].content, /记忆 A/)
   assert.deepEqual(followUp.slice(1), [
@@ -286,6 +276,7 @@ test('loopback app serves all assets and isolates connections, using an in-proce
     'art.js',
     'memory-map.js',
     'sample.js',
+    'review.js',
     'memos.svg',
     'team.js',
     'workbuddy.png',
@@ -565,13 +556,13 @@ test('people retain distinct MemOS identities, histories and provenance in one s
   )
   const sequence = ['product', 'dev', 'ops']
   for (const who of sequence) {
-    await talk(s, who, shortcuts(who, [], true)[0][2])
+    await talk(s, who, steps.find((s) => s.member === who).text)
     await refresh(s)
   }
   assert.equal(new Set(writes.map((w) => w.user_id)).size, 3)
   assert.deepEqual(
     writes.map((w) => w.agent_id),
-    ['workbuddy', 'claude-code', 'chatgpt'],
+    ['workbuddy', 'claude', 'chatgpt'],
   )
   assert.deepEqual(
     queries.map((q) => q.user_id),
@@ -579,9 +570,9 @@ test('people retain distinct MemOS identities, histories and provenance in one s
   )
   assert.ok([...writes, ...queries].every((b) => b.space_ids.length === 1 && b.space_ids[0] === 'room'))
   assert.ok(generations.every((m) => m.length === 2))
-  assert.match(generations[2][0].content, /苏晴.*ChatGPT/)
-  assert.match(generations[2][0].content, /林夏.*WorkBuddy/)
-  assert.match(generations[2][0].content, /陈屿.*Claude Code/)
+  assert.match(generations[2][0].content, /部门助理.*ChatGPT/)
+  assert.match(generations[2][0].content, /组织者.*WorkBuddy/)
+  assert.match(generations[2][0].content, /新同事.*Claude/)
   assert.deepEqual(
     s.threads.ops[1].refs.map((r) => r.member),
     ['product', 'dev'],
@@ -654,125 +645,33 @@ test('connected walkthrough: each message uses one real turn path, then status/l
   // With no recall, only the identity and the user's own draft may differ.
   const prompts = generations.map((messages, i) => {
     const { member, text } = steps[i]
-    const { role, name, tool } = team[member]
+    const { name, tool } = team[member]
     assert.equal(messages[0].role, 'system')
     assert.deepEqual(messages.slice(1), [{ role: 'user', content: text }])
     const system = messages[0].content
-    assert.doesNotMatch(
-      system,
-      /Orbit|极光|招募|报名|公告|组队|每队|账号|容量|名额|除以|取整|数字|单位|\d/,
-    )
+    assert.doesNotMatch(system, /周会|周一|周报|会议室|每周|准备|半小时|\d/)
     assert.match(system, /\n\[\]$/)
-    return system.replace(`${role}成员${name}，正在使用 ${tool}`, '<identity>')
+    return system.replace(`${name}，正在使用 ${tool}`, '<identity>')
   })
   assert.equal(new Set(prompts).size, 1)
   assert.doesNotMatch(JSON.stringify(generations.at(-1)), /\d/)
-  assert.deepEqual(
-    feedContent(s, 'ops').map((r) => r.status),
-    ['已提交', '已提交'],
-  )
+  assert.deepEqual(s.records, [])
 })
-test('only retrieved turns are credited to the current answer, never prepared drafts or pending writes', () => {
-  const state = { ...blank(), space: { id: 'test' } }
-  const { threads } = state
-  for (const step of steps.slice(0, 2)) {
-    const n = step.member === 'product' ? 1 : 3
-    threads[step.member].push(
-      { id: 'q' + n, role: 'user', text: step.text, at: n },
-      { id: 'a' + n, role: 'assistant', text: '已确认', at: n + 1 },
-    )
-  }
-  assert.equal(operatorPrompt(state), steps[2].text)
-  assert.doesNotMatch(operatorPrompt(state), /\d/)
-  assert.equal(threads.ops.length, 0)
-  state.pending = true
-  assert.deepEqual(
-    feedContent(state, 'ops').map((r) => r.status),
-    ['整理中', '已提交'],
-  )
-  threads.dev[1].warning = 'unconfirmed'
-  assert.deepEqual(
-    feedContent(state, 'ops').map((r) => r.member),
-    ['product'],
-  )
-  delete threads.dev[1].warning
-  state.pending = false
-  const refs = ['product', 'dev']
-    .flatMap((member) =>
-      threads[member].map((m) => ({
-        kind: 'message',
-        member,
-        id: m.id,
-        text: m.text,
-        sources: [{ message: m.id, member, quote: m.text }],
-      })),
-    )
-    .reverse()
-  const original = structuredClone(refs)
-  const cards = memoryCards(refs, threads)
-  assert.equal(cards.length, 2)
-  assert.deepEqual(
-    cards.map((c) => c.text),
-    [steps[1].text, steps[0].text],
-  )
-  assert.deepEqual(
-    cards.map((c) => c.sources.length),
-    [2, 2],
-  )
-  assert.deepEqual(refs, original)
-  assert.equal(memoryCards([refs[0]], threads)[0].text, '已确认')
-  const answer = { role: 'assistant', refs, text: '可招募 18 支团队', at: 6 }
-  threads.ops.push({ role: 'user', text: steps[2].text, at: 5 }, answer)
-  assert.deepEqual(feedContent(state, 'ops'), cards)
-  const own = { id: 'q5', kind: 'message', member: 'ops', text: steps[2].text }
-  const followUp = { ...answer, at: 8, refs: [own, ...refs] }
-  threads.ops.push({ role: 'user', text: '重新写一份招募公告吧', at: 7 }, followUp)
-  assert.deepEqual(feedContent(state, 'ops'), cards)
-  assert.equal(memoryCards(followUp.refs, threads).length, 3)
-  threads.ops.splice(-2)
-  assert.equal(state.records.length, 0)
-  assert.deepEqual(orbitEvidence(answer, '极光').labels, {
-    product: '每队 5 人',
-    dev: '90 个账号',
-    ops: '18 支团队',
-  })
-  assert.equal(orbitEvidence({ ...answer, refs: refs.slice(0, 2) }, '极光').verified, false)
-  const second = { id: 'q7', role: 'user', text: steps[0].text.replace('5 人', '6 人'), at: 7 }
-  threads.product.push(second, { role: 'assistant', id: 'a7', at: 8, text: '已修改' })
-  assert.equal(
-    memoryCards(
-      [...refs, { member: 'product', kind: 'message', text: second.text, id: second.id }],
-      threads,
-    ).length,
-    3,
-  )
-  state.records = [{ kind: 'decision', member: 'product', text: '每队 6 人' }]
-  assert.deepEqual(feedContent(state, 'ops'), state.records)
+test('online sessions never use offline answer templates', () => {
+  const s = { ...blank(), space: { id: 'online' }, meeting: choices }
+  assert.throws(() => sampleTurn(s, 'dev', handoff.dev.prompt))
+  assert.deepEqual(s.threads, blank().threads)
+  assert.equal(s.records.length, 0)
 })
-test('conflicting inputs and unrelated batches cannot verify a result', () => {
-  const product = {
-    member: 'product',
-    kind: 'decision',
-    text: '星桥内测仅接受完整团队报名，每队固定 3 人。',
-  }
-  const dev = { member: 'dev', kind: 'timeline', text: 'Orbit 星桥内测首批对外开放 72 个内测账号。' }
-  const msg = { ...dev, kind: 'message' }
-  const text = '星桥内测可招募 24 支完整团队'
-  assert.equal(orbitEvidence({ text, refs: [product, msg] }, '极光').verified, false)
-  assert.equal(orbitEvidence({ text, refs: [{ ...product, conflicts: ['无效'] }, dev] }).verified, false)
-  assert.equal(orbitEvidence({ text: '共 18 支团队', refs: [product, dev] }).verified, false)
-  assert.equal(
-    orbitEvidence({ text, refs: [product, dev, { ...dev, text: '星桥开放 60 个账号' }] }).verified,
-    false,
-  )
-  assert.equal(orbitEvidence({ text, refs: [product, dev, msg] }).verified, true)
-  assert.equal(
-    orbitEvidence({ text: '至多 14 支团队', refs: [{ ...product, text: '星桥每队 5 人' }, dev] })
-      .verified,
-    true,
-  )
-  assert.deepEqual(orbitEvidence({ text, refs: [msg] }).labels, { dev: '72 个账号' })
-  assert.deepEqual(orbitEvidence({ text, refs: [] }).labels, {})
+test('online, in-person and reset settings do not leak between examples', () => {
+  const online = startExample({ ...choices, place: '线上' })
+  const inPerson = startExample(choices)
+  const q = handoff.dev.prompt
+  const reply = sampleTurn(online, 'dev', q)
+  assert.match(reply.text, /线上开会/)
+  assert.doesNotMatch(reply.text, /502/)
+  assert.match(sampleTurn(inPerson, 'dev', q).text, /502/)
+  assert.equal(blank().meeting, null)
 })
 
 test('reset clears only the connected Space, verifies it and restarts all three conversations', async (t) => {
@@ -920,4 +819,118 @@ test('an empty topic feed still clears the Space and renews every conversation',
   )
   assert.deepEqual(people, s.users)
   for (const id of Object.keys(team)) assert.notEqual(s.conversations[id], prior[id])
+})
+
+test('server validates weekly choices, isolates them until retrieved, preserves them across refresh and resets them', async (t) => {
+  const writes = [],
+    models = [],
+    queries = []
+  const remote = async (url, init) => {
+    const request = JSON.parse(init.body)
+    const ok = (data) => Response.json({ code: 0, data })
+    if (url.endsWith('/create/space')) return ok({ space_id: 'meeting-test' })
+    if (url.endsWith('/search/memory')) {
+      queries.push(request)
+      return ok({
+        project_detail_list: {
+          messages: [{ space_id: 'meeting-test', content: '301 会议室' }],
+          decisions:
+            writes.length >= 8
+              ? [
+                  {
+                    space_id: 'meeting-test',
+                    content: '改为 602 会议室',
+                    sources: [{ conversation_id: writes[0].conversation_id }],
+                  },
+                ]
+              : [],
+        },
+      })
+    }
+    if (url.endsWith('/add/message')) {
+      writes.push(request)
+      return ok({ success: true, task_id: 't' + writes.length })
+    }
+    if (url.endsWith('/get/status')) return ok({ status: 'completed', task_id: request.task_id })
+    if (url.endsWith('/get/memory'))
+      return ok({
+        total: writes.length ? 1 : 0,
+        topic_detail_list: writes.length ? [{ space_id: 'meeting-test', topic_name: '每周例会' }] : [],
+      })
+    if (url.endsWith('/delete/memory')) {
+      writes.length = 0
+      return ok({ success: true })
+    }
+    throw Error('unexpected route')
+  }
+  const app = createApp({
+    base: 'https://fixture.invalid/api',
+    remote,
+    modelRequest: async (_, init) => {
+      models.push(JSON.parse(init.body).messages)
+      return Response.json({ choices: [{ message: { content: '收到' } }] })
+    },
+  })
+  app.listen(0, '127.0.0.1')
+  await once(app, 'listening')
+  t.after(() => app.close())
+  const origin = 'http://127.0.0.1:' + app.address().port
+  let cookie = ''
+  const post = (path, body) =>
+    fetch(origin + '/api/' + path, {
+      method: 'POST',
+      headers: { origin, cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const connection = async () =>
+    (await (await fetch(origin + '/api/state', { headers: { cookie } })).json()).connection
+  const connected = await post('connect', {
+    key: 'mock-only-1',
+    model: { key: 'mock-only-2', base: 'https://model.invalid/v1', name: 'test' },
+  })
+  cookie = connected.headers.get('set-cookie').split(';')[0]
+  const space = 'meeting-test'
+  const meeting = { time: '每周五下午四点', place: '301 会议室', prep: '都要带一个想解决的问题来' }
+  const params = { space, revision: 0, confirm: true, meeting }
+  for (const invalid of [
+    { confirm: false },
+    { meeting: { ...meeting, place: 'something else' } },
+    { meeting: null },
+    { space: 'wrong' },
+    { revision: 1 },
+  ]) {
+    assert.ok(!(await post('prepare', { ...params, ...invalid })).ok)
+  }
+  assert.equal(writes.length, 0)
+  assert.equal((await post('prepare', params)).status, 202)
+  let saved = await connection()
+  for (let n = 0; saved.busy && n < 20; n++) saved = await connection()
+  assert.equal(saved.preparation.phase, 'ready')
+  assert.deepEqual(saved.meeting, meeting)
+  assert.equal(writes.length, 8)
+  assert.equal(queries.length, 8)
+  assert.equal(models.length, 0)
+  assert.deepEqual(
+    writes.map((w) => w.messages[0].content),
+    meetingHistory(meeting).map((t) => t.ask),
+  )
+  assert.equal((await post('prepare', { ...params, revision: saved.revision })).status, 409)
+  assert.deepEqual(saved.threads.dev, [])
+  assert.deepEqual(saved.threads.ops, [])
+  for (const [member, text] of questions) {
+    assert.equal((await post('turn', { member, text, space, revision: saved.revision })).status, 200)
+    saved = await (await post('refresh', { space })).json()
+  }
+  assert.equal(queries.length, 10)
+  assert.equal(writes.length, 10)
+  assert.equal(models.length, 2)
+  for (const messages of models) {
+    assert.match(messages[0].content, /602/)
+    assert.doesNotMatch(JSON.stringify(messages), /301|每周五|每周一|502|一页周报|想解决的问题|每周例会/)
+  }
+  const reset = await (await post('reset', { space, confirm: true, revision: saved.revision })).json()
+  assert.equal(reset.meeting, null)
+  assert.equal(reset.preparation, null)
+  assert.deepEqual(reset.threads, blank().threads)
+  assert.equal(reset.space.id, space)
 })

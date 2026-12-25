@@ -1,8 +1,9 @@
 import http from 'node:http'
+import { meetingHistory, validMeeting } from './public/review.js'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
-import { CloudError, connect, memosClient, refresh, resetSpace, talk } from './cloud.mjs'
+import { CloudError, connect, memosClient, prepareReview, refresh, resetSpace, talk } from './cloud.mjs'
 import { createModel, ModelError, ModelConfigError } from './model.mjs'
 
 const mime = {
@@ -19,6 +20,7 @@ const files = new Set([
   'art.js',
   'memory-map.js',
   'sample.js',
+  'review.js',
   'memos.svg',
   'team.js',
   'product.svg',
@@ -41,6 +43,8 @@ function publicState(session) {
     issue,
     busy,
     revision,
+    preparation: session.preparation,
+    meeting: session.meeting,
     model: session.model.info,
   }
 }
@@ -61,7 +65,7 @@ async function jsonBody(req) {
   }
 }
 
-export function createApp({ base = defaultBase, remote = fetch, modelRequest } = {}) {
+export function createApp({ base = defaultBase, remote = fetch, modelRequest, localConfig } = {}) {
   const target = new URL(base)
   if (
     (target.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(target.hostname)) ||
@@ -118,7 +122,12 @@ export function createApp({ base = defaultBase, remote = fetch, modelRequest } =
       }
       if (s) s.last = Date.now()
       if (path === '/api/state' && req.method === 'GET')
-        return send(200, { connection: publicState(s), origin: target.origin })
+        return send(200, {
+          connection: publicState(s),
+          origin: target.origin,
+          scenario: 'weekly',
+          localConfig: !!localConfig,
+        })
       if (req.method !== 'POST') return send(404, { error: '未找到该资源。' })
       const body = await jsonBody(req)
       // Another tab may have disconnected while this request was being read.
@@ -130,12 +139,20 @@ export function createApp({ base = defaultBase, remote = fetch, modelRequest } =
         )
       if (path === '/api/connect') {
         if (s) return send(409, { error: '本浏览器已连接 Space，请刷新页面。' })
+        // Use the complete trusted file configuration or the complete form.
+        // A browser cannot override either destination when using a saved key.
+        let config = body
+        if (body.useLocal === true) {
+          if (!localConfig) return send(400, { error: '本机配置仅在调试模式下可用。' })
+          config = await localConfig()
+          if (config.base !== base) throw new CloudError('MemOS 服务地址已修改，请重启调试服务。')
+        }
         const key =
-          typeof body.key === 'string' ? body.key.trim().replace(/^(?:Token|Bearer)\s+/i, '') : ''
+          typeof config.key === 'string' ? config.key.trim().replace(/^(?:Token|Bearer)\s+/i, '') : ''
         if (!/^[!-~]{8,1024}$/.test(key)) throw new CloudError('请检查 MemOS API Key 的格式。')
         // Reject missing/invalid model configuration before creating any cloud resource.
         const isMemoryKey = (candidate) => candidate === key
-        const model = createModel(body.model, modelRequest, isMemoryKey)
+        const model = createModel(config.model, modelRequest, isMemoryKey)
         const session = await connect(memosClient(base.replace(/\/+$/, ''), key, remote), model)
         const handle = randomUUID()
         sessions.set(handle, { ...session, isMemoryKey, last: Date.now() })
@@ -149,6 +166,33 @@ export function createApp({ base = defaultBase, remote = fetch, modelRequest } =
         return send(409, { error: '请刷新页面，确认当前空间的最新内容后再清空。' })
       if (path === '/api/turn' && body.revision !== undefined && body.revision !== s.revision)
         return send(409, { error: '会话已变更，请刷新页面再发送。' })
+      if (path === '/api/prepare') {
+        const canStart =
+          !s.preparation &&
+          !s.pending &&
+          !s.records.length &&
+          Object.values(s.threads).every((chat) => !chat.length)
+        if (
+          body.confirm !== true ||
+          body.revision !== s.revision ||
+          (body.checkOnly && (!s.pending || s.preparation?.completed !== s.preparation?.total - 1)) ||
+          (!canStart && s.preparation?.phase !== 'paused')
+        )
+          return send(409, { error: '当前空间状态已变更，请刷新后检查导入进度。' })
+        if (canStart) {
+          if (!validMeeting(body.meeting))
+            return send(400, { error: '请选择周会时间、地点和会前准备。' })
+          const { time, place, prep } = body.meeting
+          s.meeting = { time, place, prep }
+        }
+        s.busy = true
+        // A page reload can observe the same job through /api/state.
+        void prepareReview(s, meetingHistory(s.meeting)).finally(() => {
+          s.busy = false
+          s.last = Date.now()
+        })
+        return send(202, publicState(s))
+      }
       if (path === '/api/disconnect') {
         sessions.delete(id)
         setCookie('')

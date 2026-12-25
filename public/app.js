@@ -1,19 +1,8 @@
 import { icon, portrait, toolLogo } from './art.js'
 import { startMap } from './memory-map.js'
 import { team } from './team.js'
-import {
-  steps,
-  memoryCards,
-  emptyReceipt,
-  facts,
-  orbitEvidence,
-  operatorPrompt,
-  feedContent,
-  kinds,
-  blank,
-  sampleTurn,
-  shortcuts,
-} from './sample.js'
+import { choices, fields, meetingHistory, handoff, validMeeting } from './review.js'
+import { emptyReceipt, kinds, blank, sampleTurn, startExample } from './sample.js'
 
 const $ = (selector) => document.querySelector(selector)
 const html = (value) =>
@@ -46,7 +35,9 @@ const transcript = $('#transcript')
 const draft = $('#draft')
 // A standalone example must never change the connected Space or send a turn to it.
 const exampleOnly = new URLSearchParams(location.search).get('example') === '1'
-const sampleKey = exampleOnly ? 'orbit-sandbox-v1' : 'orbit-team-v1'
+const sampleKey = 'weekly-meeting-v1'
+let selected = { ...choices }
+let compatible = true
 let state = blank(),
   current = 'product',
   memberFilter = '',
@@ -58,23 +49,182 @@ let sending = false,
   refreshing = false,
   waitingForConnection = true,
   cloudOrigin = '',
+  localConfig = false,
   pendingText = '',
   failed = ''
 let drafts = {},
   anchorMessage = null
 
-function activeStep() {
-  return steps.find((step) => step.member === current)
+const ready = () => state.preparation?.phase === 'ready'
+let receiptChecks = 0
+function awaitingFinalReceipt() {
+  const p = state.preparation
+  return (
+    p?.phase === 'paused' &&
+    state.pending &&
+    p.completed === p.total - 1 &&
+    state.issue?.startsWith('本轮仍在处理') &&
+    receiptChecks < 3
+  )
 }
+function openReview(highlight, indexToShow) {
+  const review = meetingHistory(state.meeting || selected)
+  const turns = review
+    .map(({ title, ask, reply }, index) => {
+      const archived = state.threads.product.slice(index * 2, index * 2 + 2)
+      const selected =
+        String(index) === indexToShow || (highlight && archived.some((m) => m.id === highlight))
+      return `<section class="review-turn${selected ? ' highlight' : ''}">
+    <h4><span>${String(index + 1).padStart(2, '0')}</span>${html(title)}</h4>
+    <div class="review-speaker">${portrait('product')} 组织者</div><p>${html(ask)}</p>
+    <div class="review-speaker">${toolLogo('product')} WorkBuddy</div><div>${multiLine(reply)}</div></section>`
+    })
+    .join('')
+  openModal(
+    '周会是怎么定的？',
+    `<p class="sub">前 7 轮是示例讨论。最后一轮${state.meeting ? '是你确认的安排。' : '是根据你的选择生成的草稿，确认后才会提交。'}</p>${turns}`,
+    'review-modal',
+  )
+  dialog.querySelector('.highlight')?.scrollIntoView({ block: 'start' })
+}
+function meetingForm() {
+  const fixed = !!state.preparation || sending || !compatible
+  const value = state.meeting || selected
+  const rows = fields
+    .map(
+      (field) => `<fieldset class="meeting-field" ${fixed ? 'disabled' : ''}>
+  <legend>${icon(field.icon, 16)}${field.label}</legend>
+  <div class="meeting-options">${field.options.map(([v, label]) => `<label><input type="radio" name="${field.id}" value="${html(v)}" ${v === value[field.id] ? 'checked' : ''}><span>${html(label)}${icon('check', 13)}</span></label>`).join('')}</div>
+ </fieldset>`,
+    )
+    .join('')
+  return `<section class="meeting-form">
+   <div class="meeting-title"><h3>${fixed ? '部门周会安排' : '下周起，周会怎么开？'}</h3>
+   <button data-review class="text-btn">${icon('book', 15)} 查看讨论</button></div>
+   <p>${fixed ? '安排已确定。换个身份，问问同事的 AI。' : '每次开半小时，时间、地点和会前准备由你来定。'}</p>
+   ${rows}
+ </section>`
+}
+transcript.addEventListener('change', (e) => {
+  const option = e.target
+  if (!option.matches('.meeting-field input') || sending || state.preparation) return
+  const next = { ...selected, [option.name]: option.value }
+  if (validMeeting(next)) selected = next
+})
+function updateHandoff() {
+  const panel = $('#handoff')
+  const show = !ready() || current === 'product'
+  panel.hidden = !show
+  $('.compose-area').hidden = show
+  if (!show) return
+  const p = state.preparation
+  let body = ''
+  if (!compatible) {
+    body =
+      '<div class="start-review">当前页面使用的是旧版服务。<a class="text-btn" href="http://127.0.0.1:4180/">打开新版周会体验</a></div>'
+  } else if (ready()) {
+    body = `<div class="choose-role">
+      <button data-take="dev">${portrait('dev')}<span>换成新同事<small>${state.threads.dev.length ? '查看已有会话' : '第一次开会要准备什么？'}</small></span>${icon('arrow', 16)}</button>
+      <button data-take="ops">${portrait('ops')}<span>换成部门助理<small>${state.threads.ops.length ? '查看已有会话' : '写一条周会群提醒'}</small></span>${icon('arrow', 16)}</button>
+    </div>`
+  } else if (p?.phase === 'importing' || p?.phase === 'waiting' || awaitingFinalReceipt()) {
+    const waiting = p.phase === 'waiting' || (state.pending && p.completed === p.total - 1)
+    const issue = awaitingFinalReceipt() ? '' : state.issue
+    const sent = Math.min(p.total, p.completed + Number(!!state.pending))
+    body = `<div class="preparing"><b>${issue ? '等待确认' : waiting ? 'MemOS 正在整理项目记忆' : '正在提交周会安排'}</b>
+      <span>已提交 ${sent} / ${p.total}</span></div><progress value="${sent}" max="${p.total}"></progress>
+      <small>${issue ? html(issue) : '可以先看看之前的讨论。记忆生成后，再换位同事提问。'}</small>
+      ${issue || attempts >= 18 ? '<button class="text-btn" data-sync>检查进度</button>' : ''}`
+  } else if (p?.phase === 'failed') {
+    body = `<div class="error">${html(state.issue || '导入未完成，请检查当前空间。')}</div><button class="secondary" data-restart>重新体验</button>`
+  } else {
+    const resume = p?.phase === 'paused'
+    const label = resume
+      ? state.pending
+        ? '检查进度'
+        : '继续提交'
+      : exampleOnly
+        ? '确认安排'
+        : state.space || localConfig
+          ? '确认并生成记忆'
+          : '连接 API'
+    const tip = resume
+      ? html(state.issue)
+      : exampleOnly
+        ? '本地模拟，不调用 MemOS 和大模型。'
+        : !state.space && !localConfig
+          ? '连接后再确认安排。也可以先<a href="/?example=1" target="_blank" rel="noopener">试用本地示例</a>。'
+          : (state.space ? '' : '将新建一个 Space，') + '把安排和前 7 轮示例讨论一起提交给 MemOS。'
+    body =
+      current !== 'product' && !resume
+        ? '<div class="start-review"><span>请先以组织者的身份确认周会安排。</span><button class="primary" data-take="product">去定周会安排</button></div>'
+        : `<div class="start-review"><span>${tip}</span><button class="primary" data-start ${waitingForConnection || sending ? 'disabled' : ''}>${sending ? '正在提交…' : label} ${icon('arrow', 16)}</button></div>`
+  }
+  panel.innerHTML = body
+  for (const btn of panel.querySelectorAll('[data-take]'))
+    btn.onclick = () => selectMember(btn.dataset.take)
+  const start = panel.querySelector('[data-start]')
+  if (start)
+    start.onclick = () => {
+      if (exampleOnly) return useSession(startExample(selected))
+      if (!state.space && !localConfig) return connectModal()
+      return beginReview()
+    }
+  const sync = panel.querySelector('[data-sync]')
+  if (sync) sync.onclick = () => refresh(true)
+  const restart = panel.querySelector('[data-restart]')
+  if (restart) restart.onclick = reset
+}
+async function beginReview(checkOnly = false) {
+  if (locked() || refreshing || !compatible || (!state.space && !localConfig)) return
+  sending = true
+  updateHandoff()
+  renderChat()
+  try {
+    if (!state.space) state = await api('connect', { useLocal: true })
+    state = await api('prepare', {
+      meeting: state.meeting || selected,
+      space: state.space.id,
+      revision: state.revision,
+      confirm: true,
+      checkOnly,
+    })
+    attempts = 0
+  } catch (error) {
+    // An interrupted response does not imply the job failed to start.
+    notify(error.message, 5000)
+    try {
+      const data = await api('state')
+      if (data.connection && (!state.space || data.connection.space.id === state.space.id))
+        state = data.connection
+    } catch {}
+  } finally {
+    sending = false
+    renderAll()
+    schedule()
+  }
+}
+
 function promptFor(member) {
-  return member === 'ops' ? operatorPrompt(state) : steps.find((step) => step.member === member).text
+  return handoff[member].prompt
 }
 
 function readExample() {
+  if (!exampleOnly) {
+    state = blank()
+    current = 'product'
+    return
+  }
   try {
     const cached = JSON.parse(sessionStorage.getItem(sampleKey))
-    if (cached?.state.threads && team[cached.member]) {
+    if (
+      cached?.state.threads &&
+      !cached.state.space &&
+      (!cached.state.meeting || validMeeting(cached.state.meeting)) &&
+      team[cached.member]
+    ) {
       state = cached.state
+      if (state.meeting) selected = { ...state.meeting }
       current = cached.member
       return
     }
@@ -83,7 +233,7 @@ function readExample() {
   current = 'product'
 }
 function saveExample() {
-  if (!state.space)
+  if (exampleOnly && !state.space)
     try {
       sessionStorage.setItem(sampleKey, JSON.stringify({ state, member: current }))
     } catch {}
@@ -211,23 +361,32 @@ const map = startMap($('#graph'), (id) => {
   renderFeed()
 })
 function renderHead() {
+  $('#project-title').textContent = '部门周会'
   const online = !!state.space
-  $('#project-title').textContent = online ? '我的项目空间' : 'Orbit 团队内测'
+  $('#mode-label').textContent = online
+    ? '已连接'
+    : exampleOnly
+      ? '本地模拟'
+      : localConfig
+        ? '本机配置'
+        : '未连接'
   $('#mode').classList.toggle('online', online)
-  $('#mode-label').textContent = online ? '已连接' : '示例数据'
   $('#connection').innerHTML = online
     ? icon('tune', 16) + '连接设置'
     : '配置 API' + icon('arrowUpRight', 16)
+  if (localConfig && !online) $('#connection').textContent = '使用本机配置连接'
   if (exampleOnly) $('#connection').textContent = '返回主页面'
-  $('#connection').disabled = waitingForConnection
-  $('#reset').disabled = waitingForConnection
-  $('#space-label').textContent = online ? state.space.name : '共享 Space'
-  $('#refresh').hidden = !online
+  $('#connection').disabled = waitingForConnection || sending || !compatible
+  $('#reset').disabled = waitingForConnection || state.busy
+  $('#reset').hidden = !compatible || (!exampleOnly && !online)
+  $('#space-label').textContent = online ? state.space.name : exampleOnly ? '共享 Space' : '尚未连接'
+  $('#refresh').hidden = !online || !compatible
 }
 function renderMembers() {
   for (const button of document.querySelectorAll('.member')) {
     button.setAttribute('aria-pressed', button.dataset.member === current)
   }
+  updateHandoff()
   renderSuggestions()
   draft.placeholder = '以' + team[current].name + '的身份向 ' + activeTool() + ' 提问…'
   if (drafts[current] === undefined && !state.threads[current].length)
@@ -242,68 +401,48 @@ function fillPrompt(input) {
   const number = input.match(/\d+/)
   if (number) draft.setSelectionRange(number.index, number.index + number[0].length)
 }
-function switchForTask(id) {
-  if (sending) return
-  selectMember(id)
-  if (!draft.value) fillPrompt(promptFor(id))
-}
+
 function renderSuggestions() {
   const box = $('#suggestions')
-  const step = activeStep()
-  const fresh = !state.threads[current].length
-  box.hidden = !!pendingText
-  if (fresh && step.options) {
-    box.innerHTML = step.options
-      .map(
-        (n) =>
-          `<button type="button" data-value="${n}" aria-pressed="false">${n}${current === 'product' ? ' 人一队' : ' 个账号'}</button>`,
-      )
-      .join('')
-    for (const button of box.children)
-      button.onclick = () => {
-        const value = button.dataset.value
-        const pattern =
-          current === 'product' ? /(每队(?:固定|为)?\s*)\d+(?=\s*人)/ : /(\d+)(?=\s*个内测账号)/
-        if (draft.value && !pattern.test(draft.value) && draft.value !== step.text) {
-          notify('你已经改过草稿，可以直接在草稿中修改人数或账号数。')
-          draft.focus()
-          return
-        }
-        const input = draft.value || step.text
-        fillPrompt(input.replace(pattern, current === 'product' ? (_, prefix) => prefix + value : value))
-      }
+  box.hidden = !!pendingText || !ready() || current === 'product'
+  if (box.hidden) {
+    box.replaceChildren()
     return
   }
-  const items = shortcuts(current, state.records, !!state.space, operatorPrompt(state))
-  if (fresh && current === 'ops') items.splice(1)
-  const next = nextPerspective()
-  if (next) items.splice(1)
+  const actions =
+    current === 'dev'
+      ? [
+          ['calendar', '周会安排', handoff.dev.prompt],
+          ['list', '会前准备', '第一次参加部门周会，要提前做些什么？'],
+        ]
+      : [
+          ['speaker', '写群提醒', handoff.ops.prompt],
+          ['list', '提醒新人', '帮我给刚入职的同事写一条周会提醒。'],
+        ]
+  const next = current === 'dev' ? 'ops' : 'dev'
+  box.hidden = !!pendingText
   box.innerHTML =
-    next +
-    items
+    (state.threads[current].length
+      ? `<button class="continue" type="button" data-next="${next}">切到${team[next].name} · ${team[next].role}${icon('arrow', 14)}</button>`
+      : '') +
+    actions
       .map(
-        ([ic, title, input], i) =>
-          `<button type="button" data-index="${i}" title="${html(input)}">${icon(ic, 15)}${html(title)}</button>`,
+        ([ic, title], i) =>
+          `<button type="button" data-question="${i}">${icon(ic, 14)}${title}</button>`,
       )
       .join('')
   for (const el of box.children)
-    el.onclick = () => {
-      if (el.dataset.next) switchForTask(el.dataset.next)
-      else fillPrompt(items[el.dataset.index][2])
-    }
+    el.onclick = () =>
+      el.dataset.next ? selectMember(el.dataset.next) : fillPrompt(actions[el.dataset.question][2])
 }
 function updateComposer() {
   draft.style.height = 'auto'
   draft.style.height = Math.min(112, draft.scrollHeight) + 'px'
   drafts[current] = draft.value
-  for (const option of $('#suggestions').querySelectorAll('[data-value]')) {
-    option.setAttribute(
-      'aria-pressed',
-      String(facts(draft.value)[current === 'product' ? 'team' : 'capacity']) === option.dataset.value,
-    )
-  }
+
   $('#counter').textContent = draft.value.length > 3500 ? draft.value.length + ' / 4000' : ''
-  $('#send').disabled = !draft.value.trim() || locked() || !!state.pending
+  $('#send').disabled =
+    !draft.value.trim() || locked() || !!state.pending || !ready() || current === 'product'
   $('#send').title = state.pending ? '等待项目记忆整理完成' : '发送 (Enter)'
   $('#composer-state').innerHTML =
     state.issue && state.pending
@@ -311,7 +450,7 @@ function updateComposer() {
       : state.pending || state.busy
         ? '<i class="loading"></i>正在整理项目记忆…'
         : icon('stack', 15) +
-          '<span>共享项目记忆</span>' +
+          (exampleOnly ? '<span>本地模拟</span>' : '<span>共享项目记忆</span>') +
           (state.space ? '<span class="active-model"> · ' + html(modelLabel()) + '</span>' : '')
   if ($('#check-pending')) $('#check-pending').onclick = () => refresh(true)
 }
@@ -331,15 +470,15 @@ function recallLabel(refs) {
     : '查看本轮项目记忆'
   return '<span class="faces">' + ids.map(portrait).join('') + '</span>' + label
 }
-function nextPerspective() {
-  const thread = state.threads[current]
-  if (!thread.length || pendingText || failed || thread.at(-1).warning || current === 'ops') return ''
-  const id = current === 'product' ? 'dev' : 'ops'
-  const task = id === 'dev' ? '确认账号容量' : '写招募公告'
-  return `<button type="button" class="continue" data-next="${id}">切换到${team[id].name} · ${task} ${icon('arrow', 15)}</button>`
-}
+
 function renderChat(scroll = true) {
   const messages = state.threads[current]
+  if (current === 'product') {
+    transcript.className = 'product'
+    transcript.innerHTML = meetingForm()
+    if (scroll) transcript.scrollTop = 0
+    return
+  }
   const oldScroll = transcript.scrollTop
   transcript.className = current
   transcript.innerHTML = messages
@@ -351,9 +490,10 @@ function renderChat(scroll = true) {
         <div class="text">${multiLine(msg.text)}</div>
         <div class="answer-actions">
           ${msg.refs?.length ? `<button class="recall" data-refs="${i}">${recallLabel(msg.refs)}${icon('right', 13)}</button>` : ''}
-          ${msg.saved?.length ? `<button class="recall" data-saved="${i}">${icon('check', 15)}写入 ${msg.saved.length} 条项目记忆${icon('right', 13)}</button>` : ''}
+
           <button class="icon-button copy" data-copy="${i}" title="复制回复" aria-label="复制回复">${icon('copy', 16)}</button>
         </div>
+        ${!exampleOnly && !msg.refs?.length ? '<small class="no-hit">本轮未检索到相关项目记忆</small>' : ''}
         ${msg.warning ? '<small class="error">' + html(msg.warning) + '</small>' : ''}
       </div></article>`
     })
@@ -363,13 +503,12 @@ function renderChat(scroll = true) {
       userMessage(pendingText, 'pending', Date.now()) +
       `<article class="answer pending">${assistantHeader(Date.now())}<div class="answer-inner waiting"><i class="loading"></i>${state.space ? '正在检索项目记忆并生成回复…' : '正在处理本地示例…'}</div></article>`
   if (!messages.length && !pendingText) {
-    const step = activeStep()
-    const index = steps.indexOf(step) + 1
+    const task = handoff[current]
+    const title = current === 'dev' ? '第一次参加周会' : '提醒大家开周会'
     transcript.innerHTML = `<div class="welcome">${portrait(current)}
-      <span class="step-index">${index} / ${steps.length} · ${step.label}</span>
-      <h3>你是${team[current].role} · ${team[current].name}</h3>
-      <p>${step.hint}</p>
-      <small>${current === 'ops' ? '发送后，点开回复下方的项目记忆查看来源。' : '修改或直接发送下方的草稿，再切换身份。'}</small>
+      <h3>${title}</h3>
+      <p>${ready() ? (current === 'dev' ? '直接问自己的 AI，看看它知不知道周会安排。' : '不用重复时间和地点，让 AI 帮你起草一条群提醒。') : '等组织者确认安排后，就可以发出这条提问。'}</p>
+      ${ready() ? '<small>点开回复下方的项目记忆，看看信息来自谁。</small>' : '<p class="question-preview">' + html(task.prompt) + '</p>'}
     </div>`
   }
   if (failed) transcript.innerHTML += '<div class="failed" role="alert">' + html(failed) + '</div>'
@@ -377,12 +516,16 @@ function renderChat(scroll = true) {
   else transcript.scrollTop = oldScroll
 }
 function scrollConversation() {
+  if (current === 'product') {
+    transcript.scrollTop = 0
+    return
+  }
   const firstTurn = state.threads[current].length <= 2 && !pendingText && !failed
   transcript.scrollTop = firstTurn ? 0 : transcript.scrollHeight
 }
 function selectMember(id, focus = false) {
-  if (sending) {
-    notify('请等本轮回复完成再切换。')
+  if (sending || !compatible) {
+    notify(compatible ? '请等本轮回复完成再切换。' : '请打开新版周会体验。')
     return
   }
   current = id
@@ -410,22 +553,10 @@ function rowIcon(row) {
   )
 }
 function memoryTitle(r) {
-  if (r.kind !== 'message') return kinds[r.kind]
-  if (r.member === 'product' && /每队/.test(r.text)) return '组队规则'
-  if (r.member === 'dev' && /账号/.test(r.text)) return '账号容量'
   return kinds[r.kind]
 }
 function memoryText(r) {
-  if (r.kind !== 'message') return r.text
-  return (
-    r.text
-      .replace(
-        /^Orbit 极光内测(?:招募公告的报名规则已定。|招募公告的账号容量已复核。|按团队报名，|压测完成，)/,
-        '',
-      )
-      .replace(/仅适用于极光批次，请简短确认。$|仅确认本批账号数，不计算队数。$/, '')
-      .trim() || r.text
-  )
+  return r.text.replace(/^\[\d{4}-\d\d-\d\dT[^|\]]+\|\s*[\da-f-]{36}\s*\|\s*active\]\s*/i, '')
 }
 function rowHTML(r, idx) {
   return `<button data-row="${idx}" class="entry ${r.member || ''}">
@@ -437,54 +568,23 @@ function rowHTML(r, idx) {
     ${icon('right', 16)}
     </button>`
 }
-function renderFlow(flash, rows) {
-  const latest = pendingText ? null : state.threads[current].at(-1)
+function renderFlow(flash) {
+  const latest = pendingText || current === 'product' ? null : state.threads[current].at(-1)
   const refs = latest?.refs || []
   const origins = contributors(refs).filter((id) => id !== current)
   const labels = {}
-  let outdated = false
-  // A past reply only gets the facts from its own search, even after edits.
-  if (!memberFilter && current === 'ops' && latest && state.space) {
-    const question = state.threads.ops.at(-2)?.text || ''
-    const batches = ['极光', '星桥'].filter(
-      (batch) => question.includes(batch) || latest.text.includes(batch),
-    )
-    if (batches.length === 1) Object.assign(labels, orbitEvidence(latest, batches[0]).labels)
-  } else if (!memberFilter) {
-    const records = current === 'ops' && latest ? refs : rows
-    const slots = Object.fromEntries(records.filter((r) => r.slot).map((r) => [r.slot, r]))
-    if (slots.team?.member === 'product') labels.product = '每队 ' + slots.team.value + ' 人'
-    if (slots.capacity?.member === 'dev') labels.dev = slots.capacity.value + ' 个账号'
-    if (state.space) {
-      Object.assign(labels, orbitEvidence({ refs: records }, '极光').labels)
-    } else if (current === 'ops' && latest && labels.product && labels.dev) {
-      const teams = latest.text.match(/(\d+) 支(?:完整)?团队/)
-      if (teams) labels.ops = teams[1] + ' 支团队'
-      outdated = refs.some(
-        (r) => r.slot && state.records.some((now) => now.slot === r.slot && now.value !== r.value),
-      )
-    }
-  }
-  map(current, memberFilter, flash, origins, labels, !!latest?.saved?.length || !!state.pending)
+  if (ready()) labels.product = '已确认'
+  if (latest && refs.length) labels[current] = '参考 ' + refs.length + ' 条'
+  map(current, memberFilter, flash, origins, labels, !!state.pending)
   const flow = $('#flow')
   flow.hidden = false
-  flow.classList.toggle('outdated', outdated)
+
   if (memberFilter) {
     flow.innerHTML = '仅查看' + team[memberFilter].name + '的贡献 ' + icon('close', 14)
     flow.onclick = resetFilters
     return
   }
-  if (outdated) {
-    flow.innerHTML =
-      icon('refresh', 14) + '上次回复引用的记忆已更新<span>重新起草公告</span>' + icon('arrow', 14)
-    flow.onclick = () => {
-      if (document.body.classList.contains('expanded')) expand(false)
-      mobileView(false)
-      if (!draft.value) fillPrompt(shortcuts(current, state.records, false)[0][2])
-      else draft.focus()
-    }
-    return
-  }
+
   if (refs.length) {
     const names = Object.keys(team)
       .filter((id) => origins.includes(id))
@@ -500,22 +600,12 @@ function renderFlow(flash, rows) {
     flow.onclick = () => openReferences(latest)
     return
   }
-  if (latest?.saved?.length) {
-    flow.innerHTML =
-      team[current].name +
-      icon('arrow', 16) +
-      '<b>项目记忆</b><span>本轮写入 ' +
-      latest.saved.length +
-      ' 条</span>' +
-      icon('right', 13)
-    flow.onclick = () => openSaved(latest)
-    return
-  }
-  flow.innerHTML = icon('network', 15) + ' 三位成员共享此空间'
-  flow.onclick = spaceModal
+  flow.innerHTML =
+    icon('book', 15) + (state.meeting ? '查看周会讨论记录' : '查看之前的 7 轮讨论') + icon('right', 14)
+  flow.onclick = () => openReview()
 }
 function renderFeed(flash = false) {
-  const rows = feedContent(state, current)
+  const rows = state.records
   $('#filter').hidden = !state.records.length
   const show = rows.filter(
     (r) =>
@@ -532,8 +622,9 @@ function renderFeed(flash = false) {
     icon('down', 13)
   $('#filter').classList.toggle('chosen', !!(typeFilter || memberFilter))
   const notices = []
-  if (state.pending && !state.issue) notices.push('正在整理项目记忆…')
-  if (state.issue && !emptyReceipt(state)) notices.push(state.issue)
+  if (state.pending && !state.issue && state.preparation?.phase !== 'importing')
+    notices.push('正在整理项目记忆…')
+  if (state.issue && !emptyReceipt(state) && (!state.preparation || ready())) notices.push(state.issue)
   $('#feed-status').innerHTML = notices.length
     ? html(notices.join(' ')) + (state.space ? ' <button id="sync-now">刷新</button>' : '')
     : ''
@@ -542,13 +633,42 @@ function renderFeed(flash = false) {
     before = stream.scrollTop
   stream.innerHTML = show.length
     ? show.map((r, i) => rowHTML(r, i)).join('')
-    : `<div class="no-data">${icon('layers', 24)}<p>${rows.length ? '没有符合条件的记录' : '暂无项目记忆'}</p>${rows.length ? '<button id="all-rows">显示全部记录</button>' : '<span>' + '从林夏的会话开始，发送第一条组队规则。' + '</span>'}</div>`
+    : rows.length
+      ? `<div class="no-data"><p>没有符合条件的记录</p><button id="all-rows">显示全部记录</button></div>`
+      : ''
+  if (!rows.length) {
+    const p = state.preparation
+    const finalizing =
+      awaitingFinalReceipt() ||
+      (p?.phase === 'importing' && state.pending && p.completed === p.total - 1)
+    const title = !compatible
+      ? '当前服务需要更新'
+      : finalizing || p?.phase === 'waiting'
+        ? '正在生成项目记忆'
+        : p?.phase === 'importing'
+          ? '正在提交周会安排'
+          : p?.phase === 'failed' || p?.phase === 'paused'
+            ? '提交还没完成'
+            : ready()
+              ? '暂无项目记忆'
+              : '同事的 AI 会记住吗？'
+    const hint = !compatible
+      ? '请先打开新版服务。'
+      : finalizing
+        ? '全部对话已提交，正在等待 MemOS 返回项目记忆。'
+        : !p
+          ? '换成新同事，问问「周会在哪儿开？要带什么？」'
+          : p.phase === 'importing'
+            ? '已处理 ' + p.completed + ' / ' + p.total + ' 轮'
+            : state.issue || '生成后会显示在这里。'
+    stream.innerHTML = `<div class="no-data case-empty">${icon('layers', 24)}<p>${title}</p><span>${html(hint)}</span></div>`
+  }
   for (const el of stream.querySelectorAll('.entry'))
     el.onclick = () => openRecord(show[Number(el.dataset.row)])
   if ($('#all-rows')) $('#all-rows').onclick = resetFilters
   stream.scrollTop = flash ? 0 : before
   if (flash) stream.firstElementChild?.classList.add('fresh')
-  renderFlow(flash, rows)
+  renderFlow(flash)
 }
 function resetFilters() {
   memberFilter = ''
@@ -633,6 +753,10 @@ function openRecord(record, back) {
     (btn) =>
       (btn.onclick = () => {
         const src = r.sources[Number(btn.dataset.source)]
+        if (src.member === 'product') {
+          openReview(src.message)
+          return
+        }
         closeModal()
         selectMember(src.member)
         const found = [...transcript.querySelectorAll('[data-message]')].find(
@@ -645,16 +769,9 @@ function openRecord(record, back) {
       }),
   )
 }
-function openSaved(msg) {
-  openModal('本轮写入的项目记忆', msg.saved.map((r, i) => rowHTML(r, i)).join(''))
-  dialog
-    .querySelectorAll('[data-row]')
-    .forEach(
-      (b) => (b.onclick = () => openRecord(msg.saved[Number(b.dataset.row)], () => openSaved(msg))),
-    )
-}
+
 function openReferences(msg) {
-  const rows = memoryCards(msg.refs, state.threads)
+  const rows = msg.refs
   const own = [],
     shared = []
   rows.forEach((r, i) => {
@@ -675,8 +792,11 @@ function openReferences(msg) {
 transcript.onclick = (e) => {
   const b = e.target.closest('button')
   if (!b) return
+  if ('review' in b.dataset) {
+    openReview(undefined, b.dataset.review)
+    return
+  }
   const thread = state.threads[current]
-  if ('saved' in b.dataset) openSaved(thread[b.dataset.saved])
   if ('refs' in b.dataset) openReferences(thread[b.dataset.refs])
   if ('copy' in b.dataset) copyToClipboard(thread[b.dataset.copy].text.replaceAll('**', ''), b)
 }
@@ -685,6 +805,8 @@ function useSession(next, member = 'product') {
   clearTimeout(pendingTimer)
   attempts = 0
   state = next
+  if (state.meeting) selected = { ...state.meeting }
+  receiptChecks = 0
   drafts = {}
   memberFilter = ''
   typeFilter = ''
@@ -697,27 +819,24 @@ function useSession(next, member = 'product') {
   schedule()
 }
 function openGuide() {
-  if (locked()) return
   openModal(
-    '一个人体验三位同事的协作',
+    '一个人，换三个身份',
     `
-  <p class="sub">一起完成 Orbit 内测招募。每个人都有自己的会话，共用一份项目记忆。</p>
-  ${steps
-    .map(
-      ({ member: id, label }, index) => `<button class="guide-step" data-person="${id}">
-    ${portrait(id)}<span><b>${index + 1}. ${memberName(id)} · ${team[id].tool}</b><small>${label}</small></span>
-    ${id === current ? '当前身份' : icon('arrow', 16)}</button>`,
-    )
-    .join('')}
-  <p class="tip">点击姓名只会切换身份。每次由你修改或确认草稿，再点击发送。${state.space ? '每次发送都会调用你配置的模型和 MemOS。' : '当前为本地示例，不调用 API。'}</p>
-  <div class="actions"><button type="button" class="secondary" id="guide-reset">${icon('reset', 16)}重新体验</button></div>`,
+      <p class="sub">你定下的周会安排，换个同事、换个 AI，还能查到吗？</p>
+      ${Object.entries(handoff)
+        .map(
+          ([id, task]) =>
+            `<button class="guide-step" data-id="${id}">${portrait(id)}<span><b>${memberName(id)} · ${team[id].tool}</b><small>${task.label}</small></span>${icon('arrow', 16)}</button>`,
+        )
+        .join('')}
+      <p class="tip">${exampleOnly ? '本地示例使用预设规则，不调用 API。' : '组织者前 7 轮讨论是示例，最后一轮由你的选择生成。确认后逐轮提交给 MemOS。新同事和部门助理各有独立会话，点击发送后才调用配置的模型。工具名称用于模拟工作场景。'}</p>
+      ${state.space ? '<div class="actions"><button id="guide-reset" class="secondary">重新体验</button></div>' : ''}`,
   )
-  $('#guide-reset').onclick = reset
-  for (const button of dialog.querySelectorAll('[data-person]'))
-    button.onclick = () => {
+  if ($('#guide-reset')) $('#guide-reset').onclick = reset
+  for (const b of dialog.querySelectorAll('[data-id]'))
+    b.onclick = () => {
       closeModal()
-      const id = button.dataset.person
-      switchForTask(id)
+      selectMember(b.dataset.id)
     }
 }
 function reset() {
@@ -748,8 +867,8 @@ function reset() {
           '</b><p class="mono">' +
           html(space.id) +
           '</p></div>' +
-          '<p class="sub">保留当前 Space 和 API 配置，从产品林夏的第一步开始。</p>'
-        : '<p class="sub">清空本页的示例记忆、对话和草稿，从产品林夏的第一步开始。云端数据不受影响。</p>'
+          '<p class="sub">保留当前 Space 和 API 配置，回到组织者的页面重新选择周会安排。</p>'
+        : '<p class="sub">清空本页的示例记忆、对话和草稿，重新选择周会安排。云端数据不受影响。</p>'
     }
     <div id="reset-error" class="error" role="alert"></div>
     <div class="actions"><button class="secondary" data-dismiss>取消</button><button class="primary" id="restart">清空并重新体验</button></div>`,
@@ -766,10 +885,11 @@ function reset() {
         throw new Error('清空结果未确认，请刷新页面核对。')
       closeModal()
       toggleFilters(false)
+      selected = { ...choices }
       useSession(next)
       $('#suggestions').scrollLeft = 0
       $('#stream').scrollTop = 0
-      notify('已清空，从林夏开始重新体验。')
+      notify('已清空，请重新选择周会安排。')
     } catch (error) {
       $('#reset-error').textContent = error.message
     } finally {
@@ -785,14 +905,23 @@ function connectModal(changeModel = false) {
     return
   }
   if (locked() || refreshing) return
+  if (!compatible) return
   if (state.space && !changeModel) return spaceModal()
   const live = !!state.space
+  const useLocal = !live && localConfig
   const label = live ? '保存模型配置' : '连接并创建 Space'
   const keyInput = (field, placeholder) =>
     `<input type="password" id="${field}" required placeholder="${placeholder}" maxlength="2048" autocomplete="off" spellcheck="false" autocapitalize="off">`
   openModal(
     live ? '修改大模型' : '配置 API',
-    `<form id="connect-form" autocomplete="off">
+    useLocal
+      ? `<form id="connect-form">
+      <p class="sub">从本机 .env.local 读取 MemOS 和大模型配置，在 ${html(cloudOrigin)} 创建一个新 Space。</p>
+      <p class="tip">密钥仅由本机服务读取。断开后，配置文件仍留在本机。</p>
+      <div id="connection-error" class="error" role="alert"></div>
+      <div class="actions"><button type="button" class="secondary" data-dismiss>取消</button><button type="submit" class="primary">${label}</button></div>
+    </form>`
+      : `<form id="connect-form" autocomplete="off">
        ${
          live
            ? '<p class="sub">保留当前 Space 和三位成员的会话。下次发送消息时使用新模型。</p>'
@@ -808,7 +937,7 @@ function connectModal(changeModel = false) {
        </div>
        <div class="field"><label for="model-key">大模型 API Key</label>${keyInput('model-key', '粘贴大模型服务商的 API Key')}</div>
        <div class="error" role="alert" id="connection-error"></div>
-       <p class="privacy">${icon('shield', 16)}<span>两个 Key 仅保存在本机服务内存中，分别用于对应的服务。三位成员共用此模型，当前会话和召回的项目记忆将发送至<span id="recipient">你填写的模型服务</span>。${live ? '' : '示例数据不会上传。'}</span></p>
+       <p class="privacy">${icon('shield', 16)}<span>两个 Key 仅保存在本机服务内存中，分别用于对应的服务。三位成员共用此模型，当前会话和召回的项目记忆将发送至<span id="recipient">你填写的模型服务</span>。${live ? '' : '连接只创建空间，确认周会安排后才会写入。'}</span></p>
        <div class="actions"><button type="button" class="secondary" data-dismiss>取消</button><button class="primary" type="submit">${label} ${icon('arrow', 16)}</button></div>
     </form>`,
     'settings',
@@ -824,19 +953,27 @@ function connectModal(changeModel = false) {
     } catch {}
     $('#recipient').textContent = host ? ' ' + host : '你填写的模型服务'
   }
-  base.oninput = destination
-  destination()
-  if (live) base.focus()
-  else $('#api-key').focus()
+  if (!useLocal) {
+    base.oninput = destination
+    destination()
+    if (live) base.focus()
+    else $('#api-key').focus()
+  }
   form.onsubmit = async (e) => {
     e.preventDefault()
     if (send.disabled || locked() || refreshing) return
-    const model = {
-      base: base.value.trim(),
-      name: $('#model-name').value.trim(),
-      key: $('#model-key').value.trim(),
-    }
-    const params = live ? { space: state.space.id, model } : { key: $('#api-key').value.trim(), model }
+    const model = useLocal
+      ? undefined
+      : {
+          base: base.value.trim(),
+          name: $('#model-name').value.trim(),
+          key: $('#model-key').value.trim(),
+        }
+    const params = useLocal
+      ? { useLocal: true }
+      : live
+        ? { space: state.space.id, model }
+        : { key: $('#api-key').value.trim(), model }
     $('#connection-error').textContent = ''
     send.textContent = live ? '正在保存…' : '正在创建 Space…'
     waitingForConnection = true
@@ -853,7 +990,7 @@ function connectModal(changeModel = false) {
         notify('模型配置已更新，仍在使用同一个 Space。')
       } else {
         useSession(next)
-        notify('Space 已创建。先以林夏的身份确定组队规则。')
+        notify('已连接。确认周会安排后即可生成项目记忆。')
       }
     } catch (err) {
       $('#connection-error').textContent = err.message
@@ -863,6 +1000,7 @@ function connectModal(changeModel = false) {
       delete dialog.dataset.loading
       dialog.querySelectorAll('input,button').forEach((el) => (el.disabled = false))
       renderHead()
+      updateHandoff()
       updateComposer()
       schedule()
     }
@@ -872,25 +1010,14 @@ dialog.addEventListener('cancel', (e) => {
   if (dialog.dataset.loading) e.preventDefault()
 })
 function spaceModal() {
-  if (!state.space) {
-    openModal(
-      '共享项目记忆',
-      `<p class="lead">Orbit 团队内测</p>
-       <p class="sub">林夏用 WorkBuddy 定规则，陈屿用 Claude Code 确认容量。切换到苏晴的视角，让 ChatGPT 根据他们的决定写一份公告。</p>
-       <p class="tip">当前为模拟协作。示例只使用本页预设的规则，不调用模型。点击记忆图里的头像，可以只看这位成员贡献的记忆。</p>
-       <div class="actions"><button id="more-guide" class="secondary">体验指南</button><button id="go-cloud" class="primary">${exampleOnly ? '返回主页面' : icon('key', 16) + '配置 API'}</button></div>`,
-    )
-    $('#more-guide').onclick = openGuide
-    $('#go-cloud').onclick = () => connectModal()
-    return
-  }
+  if (!state.space) return openGuide()
   openModal(
     '连接设置',
     `<div class="block"><b>MemOS · ${html(state.space.name)}</b>
        <p class="mono">${html(state.space.id)}</p><button class="text-btn" id="space-id">${icon('copy', 14)} 复制 Space ID</button></div>
      <div class="block"><b>大模型 · ${html(state.model.name)}</b><p class="mono">${html(state.model.base)}</p>
        <button class="text-btn" id="model-edit">修改大模型 ${icon('arrow', 14)}</button></div>
-     <p class="sub">三位成员共用这一份项目记忆。闲置 2 小时后自动断开。断开后会清除两把 Key 和对话视图，保留云端数据。重新连接将创建新的 Space。</p>
+     <p class="sub">三位成员共用这一份项目记忆。闲置 2 小时后自动断开。断开后会清除服务内存中的密钥和对话视图，保留云端数据。${localConfig ? '本机配置文件会保留。' : ''}重新连接将创建新的 Space。</p>
      <div class="actions"><button class="secondary" id="disconnect">断开连接</button><button class="primary" data-dismiss>完成</button></div>`,
   )
   $('#space-id').onclick = () => copyToClipboard(state.space.id)
@@ -910,11 +1037,30 @@ function spaceModal() {
 }
 function schedule() {
   clearTimeout(pendingTimer)
-  if (!state.space || (!state.pending && !state.busy) || attempts >= 18 || state.issue) return
+  if (!state.space) return
+  // Continue only the final in-flight receipt. Never repeat a missing or failed write.
+  if (awaitingFinalReceipt()) {
+    pendingTimer = setTimeout(() => {
+      if (!awaitingFinalReceipt()) return
+      receiptChecks++
+      beginReview(true)
+    }, 900)
+    return
+  }
+  if (state.issue || state.preparation?.phase === 'paused') return
+  if (state.busy && state.preparation?.phase === 'importing') {
+    pendingTimer = setTimeout(() => refresh(false), 1200)
+    return
+  }
+  if ((!state.pending && !state.busy && state.preparation?.phase !== 'waiting') || attempts >= 18) return
   pendingTimer = setTimeout(() => refresh(false), Math.min(7000, 1600 + attempts * 600))
 }
 async function refresh(manual = false) {
   if (!state.space || sending || refreshing) return
+  if (state.preparation?.phase === 'paused') {
+    notify('请在周会安排下方继续检查进度。')
+    return
+  }
   clearTimeout(pendingTimer)
   if (manual) attempts = 0
   refreshing = true
@@ -929,16 +1075,29 @@ async function refresh(manual = false) {
       state = result.connection
       renderChat()
     } else state = await api('refresh', { space: state.space.id })
-    if (state.pending && attempts >= 18) state.issue = '等待时间较长，请手动刷新。'
+    if (state.preparation?.phase === 'importing') attempts = 0
+    else if ((state.pending || state.preparation?.phase === 'waiting') && attempts >= 18)
+      state.issue = '整理需要一些时间，可稍后检查进度。'
     if (manual && !state.issue) notify(state.pending ? '仍在整理中' : '已刷新项目记忆')
   } catch (e) {
     state.issue = e.message
   } finally {
     refreshing = false
     $('#refresh').classList.remove('spin')
+    if (!exampleOnly && prev.preparation?.phase !== state.preparation?.phase) {
+      renderHead()
+      renderMembers()
+      renderChat()
+      if (ready()) notify('项目记忆已生成。换成新同事或部门助理试一试。')
+    } else if (!exampleOnly && !ready()) updateHandoff()
     renderFeed(!!prev.pending && !state.pending && !state.issue)
     updateComposer()
-    if (state.issue && !emptyReceipt(state) && document.querySelector('#to-memory').offsetWidth)
+    if (
+      state.issue &&
+      !awaitingFinalReceipt() &&
+      !emptyReceipt(state) &&
+      document.querySelector('#to-memory').offsetWidth
+    )
       notify(state.issue)
     schedule()
   }
@@ -946,7 +1105,7 @@ async function refresh(manual = false) {
 async function submit(e) {
   e.preventDefault()
   const text = draft.value.trim()
-  if (!text || locked() || state.pending) return
+  if (!text || locked() || state.pending || !ready() || current === 'product') return
   if (refreshing) {
     notify('正在刷新，请稍后发送。')
     return
@@ -969,7 +1128,7 @@ async function submit(e) {
       })
       attempts = 0
       schedule()
-    } else {
+    } else if (exampleOnly) {
       await pause(matchMedia('(prefers-reduced-motion: reduce)').matches ? 45 : 540)
       sampleTurn(state, current, text)
       saveExample()
@@ -1076,6 +1235,12 @@ async function init() {
   try {
     const data = await api('state')
     cloudOrigin = data.origin
+    localConfig = data.localConfig === true
+    compatible = data.scenario === 'weekly'
+    if (!compatible) {
+      renderAll()
+      return
+    }
 
     if (data.connection) {
       const member = Object.keys(team).sort(
@@ -1089,6 +1254,7 @@ async function init() {
   } finally {
     waitingForConnection = false
     renderHead()
+    updateHandoff()
     updateComposer()
   }
 }

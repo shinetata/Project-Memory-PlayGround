@@ -31,6 +31,7 @@ const paths = {
   bulb: '<path d="M9 17v-1a7 7 0 1 1 6 0v1ZM9 21h6"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1"/>',
   decision: '<path d="m12 2 10 10-10 10L2 12Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  pin: '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 2v6m8-6v6"/>',
   calc: '<rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 7h8M8 12h.1M12 12h.1M16 12h.1M8 16h.1M12 16h.1M16 16h.1"/>',
   database:
@@ -55,6 +56,15 @@ export function portrait(id) {
   return Object.hasOwn(team, id) ? '<img class="portrait" src="/' + id + '.svg" alt="">' : ''
 }
 export function toolLogo(id) {
+  if (id === 'dev')
+    return (
+      '<svg class="tool-logo dev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" stroke="#d46f49" stroke-width="2.3" stroke-linecap="round">' +
+      Array.from(
+        { length: 6 },
+        (_, i) => '<path transform="rotate(' + i * 30 + ' 12 12)" d="M12 2v20"/>',
+      ).join('') +
+      '</svg>'
+    )
   const a = team[id]
   const ext = id === 'product' ? '.png' : '.svg'
   return '<img class="tool-logo ' + id + '" src="/' + a.agentId + ext + '" alt="">'
