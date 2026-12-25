@@ -651,6 +651,21 @@ test('connected walkthrough: each message uses one real turn path, then status/l
   }
   assert.equal(pairs.size, 3)
   assert.equal(generations.length, 3)
+  // With no recall, only the identity and the user's own draft may differ.
+  const prompts = generations.map((messages, i) => {
+    const { member, text } = steps[i]
+    const { role, name, tool } = team[member]
+    assert.equal(messages[0].role, 'system')
+    assert.deepEqual(messages.slice(1), [{ role: 'user', content: text }])
+    const system = messages[0].content
+    assert.doesNotMatch(
+      system,
+      /Orbit|极光|招募|报名|公告|组队|每队|账号|容量|名额|除以|取整|数字|单位|\d/,
+    )
+    assert.match(system, /\n\[\]$/)
+    return system.replace(`${role}成员${name}，正在使用 ${tool}`, '<identity>')
+  })
+  assert.equal(new Set(prompts).size, 1)
   assert.doesNotMatch(JSON.stringify(generations.at(-1)), /\d/)
   assert.deepEqual(
     feedContent(s, 'ops').map((r) => r.status),
